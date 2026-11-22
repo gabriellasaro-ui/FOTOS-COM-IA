@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Juliana · Painel</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%2316a34a'/><text x='16' y='22' font-size='18' text-anchor='middle' fill='white' font-family='Arial' font-weight='bold'>J</text></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topo">
+    <div class="marca">
+      <span class="logo">J</span>
+      <div><strong>Juliana</strong><small>painel de vendas</small></div>
+    </div>
+    <div class="acoes-topo">
+      <label class="chave" title="Liga/desliga as respostas automáticas da Juliana">
+        <input type="checkbox" id="juliaAtiva"><span class="trilho"></span><span>Juliana ativa</span>
+      </label>
+      <span id="waStatus" class="pill">WhatsApp…</span>
+      <span id="evStatus" class="pill" hidden title="Ligação que traz as mensagens da Evo GO para a Juliana">Mensagens…</span>
+      <button id="btnWhats" class="btn primario">Conectar WhatsApp</button>
+      <button id="btnConfig" class="btn">Configurações</button>
+    </div>
+  </header>
+
+  <div id="avisos"></div>
+  <section class="kpis" id="kpis"></section>
+  <main class="funil" id="funil"></main>
+
+  <!-- detalhes do lead -->
+  <aside class="gaveta" id="gaveta" hidden>
+    <div class="gaveta-topo">
+      <div>
+        <h2 id="gNome">—</h2>
+        <a id="gNumero" target="_blank" rel="noopener"></a>
+      </div>
+      <button class="btn icone" data-fechar="gaveta" aria-label="Fechar">✕</button>
+    </div>
+    <div class="gaveta-corpo" id="gCorpo"></div>
+    <form class="compor" id="formMsg">
+      <input id="inputMsg" placeholder="Responder como equipe (vai pelo seu WhatsApp)…" autocomplete="off">
+      <button class="btn primario">Enviar</button>
+    </form>
+  </aside>
+
+  <!-- QR code -->
+  <div class="modal" id="modalQr" hidden>
+    <div class="caixa pequena">
+      <div class="caixa-topo"><h2>Conectar WhatsApp</h2><button class="btn icone" data-fechar="modalQr">✕</button></div>
+      <p class="muted">No celular: WhatsApp → <b>Aparelhos conectados</b> → <b>Conectar um aparelho</b> e aponte para o código.</p>
+      <div class="qr"><img id="qrImg" alt="QR code" hidden><div id="qrTexto">Preparando…</div></div>
+    </div>
+  </div>
+
+  <!-- configurações -->
+  <div class="modal" id="modalConfig" hidden>
+    <form class="caixa" id="formConfig">
+      <div class="caixa-topo"><h2>Configurações</h2><button type="button" class="btn icone" data-fechar="modalConfig">✕</button></div>
+
+      <h3>Produto</h3>
+      <div class="grade">
+        <label>Nome da marca<input name="marca"></label>
+        <label>Pacotes (fotos=preço, separados por ;)<input name="pacotes" placeholder="15=24,90; 10=19,90; 5=12,90; 2=7,90"></label>
+        <label>Pacote principal, sempre oferecido primeiro (nº de fotos)<input name="pacotePrincipal" type="number" min="1" max="20"></label>
+        <label>Prazo de entrega<input name="prazo" placeholder="em poucos minutos"></label>
+      </div>
+
+      <h3>Pix</h3>
+      <div class="grade">
+        <label class="larga">Chave Pix<input name="pixChave" placeholder="CPF/CNPJ, e-mail, +5511999999999 ou chave aleatória"></label>
+        <label>Nome do recebedor<input name="pixNome"></label>
+        <label>Cidade<input name="pixCidade"></label>
+      </div>
+      <label class="check"><input type="checkbox" name="aprovarAuto"> Aprovar comprovantes automaticamente
+        <small>A Juliana confere se a imagem parece um comprovante com o valor certo e já gera o ensaio. Mais rápido, mas comprovante falso pode passar.</small></label>
+
+      <h3>Proteção da sua base</h3>
+      <div class="protecao">
+        🔒 A Juliana <b>só responde lead novo que chegou pelo anúncio</b>. Ela nunca manda mensagem para grupos, contatos salvos ou conversas que já existiam no seu WhatsApp.
+        <div id="protecaoInfo" class="muted"></div>
+      </div>
+      <label>Números de teste (liberados sem anúncio)
+        <input name="numerosTeste" placeholder="11 99999-9999, 21 98888-7777">
+        <small>Use para testar a Juliana com o seu outro celular. Deixe vazio em produção.</small></label>
+
+      <h3>Atendimento</h3>
+      <label class="check"><input type="checkbox" name="pausarAoResponder"> Pausar a Juliana quando eu responder pelo celular</label>
+      <label class="check"><input type="checkbox" name="followupAtivo"> Follow-up de quem parou de responder: lembrete 1, 2 e 3 dias depois e despedida no 4º dia (só das 9h às 20h)</label>
+      <label>Instruções extras para a Juliana
+        <textarea name="instrucoesExtras" rows="3" placeholder="Ex: hoje tem 10% de desconto no corporativo; atendemos só mulheres; etc."></textarea></label>
+
+      <h3>Avisos e envio dos leads</h3>
+      <div class="grade">
+        <label>Meu WhatsApp para avisos<input name="numeroAvisos" placeholder="11 99999-9999"></label>
+        <label>Webhook dos leads (CRM, n8n, planilha)<input name="webhookLeads" placeholder="https://…"></label>
+      </div>
+      <label class="check"><input type="checkbox" name="avisarNovoLead"> Me avisar a cada novo lead <small>Sempre aviso: comprovante recebido, venda, entrega e erros.</small></label>
+      <p class="muted"><a href="/api/leads.csv">⬇ Exportar todos os leads (CSV)</a></p>
+
+      <h3>IA</h3>
+      <p class="muted" id="iaInfo"></p>
+      <p><button type="button" class="btn" id="btnTesteIa">Testar a Juliana</button> <span id="testeIa" class="muted"></span></p>
+
+      <div class="caixa-rodape">
+        <span id="cfgMsg" class="muted"></span>
+        <button class="btn primario">Salvar</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="toast" hidden></div>
+  <script src="app.js"></script>
+</body>
+</html>
