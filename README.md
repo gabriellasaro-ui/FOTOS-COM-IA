@@ -71,7 +71,7 @@ Na primeira subida, o Whisper baixa o modelo de áudio (~500 MB) para `/app/data
 - **Pacotes** (Configurações → Produto, formato `fotos=preço`): `15=24,90; 10=19,90; 5=12,90; 2=7,90`. Ela oferece SEMPRE o principal primeiro (15 fotos por R$ 24,90). Só se a cliente recusar, desce um pacote de cada vez (10 → 5 → 2). Nenhum outro pacote existe.
 - **Selfies**: mínimo 3, máximo 5. Com menos de 3 ela não manda o Pix, pede as que faltam. Na geração entram as 5 mais recentes.
 - O Pix sai com o valor do pacote escolhido (chave + **copia e cola**).
-- **Conferência do comprovante**: ela lê a imagem e confere 4 coisas: o **valor** do pacote, **quem recebeu** (o "Nome no Pix" ou a chave, mesmo mascarados), a **data** (depois do Pix que ela mandou) e se o comprovante é **inédito** (o mesmo ID ou a mesma imagem não vale duas vezes).
+- **Conferência do comprovante** (imagem ou **PDF com texto**; PDF escaneado vai para você): ela lê o comprovante e confere 4 coisas: o **valor** do pacote, **quem recebeu** (o "Nome no Pix" ou a chave, mesmo mascarados), a **data** (depois do Pix que ela mandou) e se o comprovante é **inédito** (o mesmo ID ou a mesma imagem não vale duas vezes).
   - Tudo certo e **Aprovar automaticamente** ligado: aprova e gera sozinha.
   - Valor menor: ela explica a diferença e oferece o pacote que tem aquele valor.
   - Qualquer outra dúvida: vai para **Comprovante p/ aprovar** com o motivo, e você decide.
@@ -79,9 +79,14 @@ Na primeira subida, o Whisper baixa o modelo de áudio (~500 MB) para `/app/data
   - A imagem não prova que o dinheiro caiu (comprovante pode ser montado). Para 100%, só integrando com o banco.
 - **Áudio**: a Juliana ouve. O áudio é transcrito pelo Whisper rodando no seu computador (grátis, sem chave, uns 5 s por áudio) e ela responde ao que a cliente falou. No painel você pode ouvir o áudio e ler a transcrição. Áudio mudo ou que falhou: ela pede para mandar de novo.
 - **Entrega**: ela gera todas as fotos primeiro, manda todas seguidas e só no final: "Prontinho! Esse é o seu ensaio ✨" e "Espero que você ame!".
-- **Follow-up** (coluna "Follow-up (não pagou)"): quem parou de responder em Em atendimento, Aguardando selfies ou Aguardando Pix recebe 1 lembrete por dia nos dias 1, 2 e 3 e uma despedida no 4º dia, e então vai para **Perdidos**. Só das 9h às 20h. Respondeu (mesmo já em Perdidos)? Volta para onde estava e a conversa continua. Liga/desliga em Configurações → Atendimento. Conversas pausadas não recebem.
+- **Briefing antes das selfies** (uma pergunta por vez): estilo, idade (aniversário), **roupa** (cor e estilo) e cores da decoração/fundo. Sem saber a roupa ela não pede selfies nem manda Pix. A roupa e as cores vão direto no pedido das fotos.
+- **Fotos naturais**: pele com textura real, sem cara de IA, sem afinar rosto/corpo, cores fiéis.
+- **Follow-up** (coluna "Follow-up (não pagou)"): o card mostra onde ela parou (💬 conversa, 📷 selfies, 💳 Pix).
+  - Parou na conversa ou nas selfies: 1 lembrete por dia nos dias 1, 2 e 3 e despedida no 4º dia.
+  - **Parou no Pix** (o lead mais quente): lembrete rápido **30 min** depois ("conseguiu fazer o Pix?"), dias 1, 2 (com a oferta do **próximo pacote menor**) e 3, e despedida no 4º dia.
+  - Depois da despedida vai para **Perdidos**. Só das 9h às 20h. Respondeu (mesmo já em Perdidos)? Volta para onde estava e a conversa continua. Liga/desliga em Configurações → Atendimento. Conversas pausadas não recebem.
 - **Não gostou / quer o dinheiro de volta** (evitar reembolso ao máximo): ela nunca oferece reembolso por conta própria.
-  1. Acolhe e pergunta o que não gostou. 2. Oferece **refazer sem custo** com os ajustes (até 2 refações por compra; depois chama você).
+  1. Acolhe e pergunta o que não gostou. 2. Oferece **refazer sem custo** com os ajustes (até 3 refações por compra; depois chama você).
   3. Faz uma última tentativa. 4. Só se a cliente insistir pela 4ª vez: "o reembolso é feito em até 1 hora" e você recebe **💸 REEMBOLSO PEDIDO**.
   Depois de devolver, clique em **Reembolso feito** no card (o valor sai do faturamento).
 - **Muita gente ao mesmo tempo**: no máximo `CODEX_PARALELO` (4) respostas do Codex rodam juntas; as outras esperam a vez, sem travar o PC.

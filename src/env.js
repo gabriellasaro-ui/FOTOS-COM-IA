@@ -60,6 +60,8 @@ export const env = {
   // follow-up de quem parou de responder: 1 lembrete por "dia" (3 lembretes + despedida no 4º),
   // conferido a cada FOLLOWUP_CHECK_MS e enviado só dentro do horário (ex: 9-20 = das 9h às 20h)
   followupDiaMs: Number(process.env.FOLLOWUP_DIA_MS || 24 * 3600 * 1000),
+  // quem parou no Pix ganha um lembrete rápido depois deste tempo (padrão 30 min)
+  followupPixMs: Number(process.env.FOLLOWUP_PIX_MS || 30 * 60 * 1000),
   followupCheckMs: Number(process.env.FOLLOWUP_CHECK_MS || 10 * 60 * 1000),
   followupHorario: (() => {
     const [a, b] = String(process.env.FOLLOWUP_HORARIO || '9-20').split('-').map(Number);

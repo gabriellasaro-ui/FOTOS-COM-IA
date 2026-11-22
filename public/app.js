@@ -133,12 +133,16 @@ function card(l) {
   if (l.refacoes) tags.push(`<span class="tag">🔁 Refeito ${l.refacoes}x</span>`);
   if (l.vendas > 0) tags.push(`<span class="tag venda">${brl(l.valorTotal)}</span>`);
   if (l.progresso) tags.push(`<span class="tag">${esc(l.progresso)} fotos</span>`);
-  if (l.followup)
+  if (l.followup) {
+    const onde = { pix: '💳 Parou no Pix', selfies: '📷 Parou nas selfies', conversa: '💬 Parou na conversa' }[l.followup.motivo];
+    if (onde) tags.push(`<span class="tag ${l.followup.motivo === 'pix' ? 'erro' : 'pausa'}">${onde}</span>`);
+    const total = l.followup.lembretes || 3;
     tags.push(
       l.followup.encerrado
         ? '<span class="tag fu fim">👋 Despedida enviada</span>'
-        : `<span class="tag fu">🔁 ${Math.min(l.followup.enviados, 3)}/3 lembretes${l.followup.proximo ? ` · próximo ${quando(l.followup.proximo)}` : ''}</span>`
+        : `<span class="tag fu">🔁 ${Math.min(l.followup.enviados, total)}/${total} lembretes${l.followup.proximo ? ` · próximo ${quando(l.followup.proximo)}` : ''}</span>`
     );
+  }
   if (l.pausado) tags.push('<span class="tag pausa">⏸ Juliana pausada</span>');
   if (l.erro) tags.push(`<span class="tag erro" title="${esc(l.erro)}">Erro</span>`);
   const quem = l.ultima?.de === 'cliente' ? '' : l.ultima?.de === 'juliana' ? 'Juliana: ' : 'Você: ';

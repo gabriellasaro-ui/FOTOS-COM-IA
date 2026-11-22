@@ -28,7 +28,7 @@ const MIN_SELFIES = 3;
 const MAX_SELFIES = 5;
 // insatisfação: evitar reembolso ao máximo. A Juliana tenta reverter 3 vezes antes de aceitar; refaz sem custo até 2 vezes
 const TENTATIVAS_ANTES_DO_REEMBOLSO = 3;
-const MAX_REFACOES = 2;
+const MAX_REFACOES = 3;
 const PASSOS_RETENCAO = [
   'Agora acolha com carinho e pergunte o que exatamente ela não gostou (quais fotos, o rosto, a roupa, o cenário, as poses) e o que poderia ficar melhor.',
   'Agora ofereça refazer SEM CUSTO com os ajustes que ela quiser (se o rosto não ficou parecido, peça selfies melhores: de frente, boa luz, sem filtro).',
@@ -63,7 +63,15 @@ export function resumo(l) {
     pausado: l.pausado,
     erro: l.erro,
     progresso: l.progresso || null,
-    followup: l.followup ? { enviados: l.followup.enviados, encerrado: !!l.followup.encerrado, proximo: proximoFollowup(l) } : null,
+    followup: l.followup
+      ? {
+          enviados: l.followup.enviados,
+          lembretes: cadencia(l.followup).length - 1, // sem contar a despedida
+          motivo: MOTIVO_CURTO[l.followup.etapaAnterior] || 'conversa',
+          encerrado: !!l.followup.encerrado,
+          proximo: proximoFollowup(l),
+        }
+      : null,
     vendas: l.vendas,
     valorTotal: l.valorTotal,
     fotos: l.fotos.length,
@@ -576,7 +584,11 @@ async function processar(id) {
 const INSTRUCAO_ETAPA = {
   novo: 'Primeiro contato. Cumprimente com simpatia, apresente-se como Juliana e descubra qual estilo ela quer (aniversário ou corporativo), a menos que ela já tenha dito. Se ela veio de um anúncio, use o tema do anúncio como gancho.',
   conversando:
-    'Entenda o estilo e os detalhes (aniversário: QUANTOS ANOS ela vai fazer e as cores preferidas; corporativo: área de atuação e estilo de roupa). Apresente o pacote e o preço quando ela demonstrar interesse ou perguntar. No ensaio de ANIVERSÁRIO é obrigatório saber quantos anos ela vai fazer (o número vai nos balões das fotos): se ainda não sabe, pergunte com carinho antes de pedir as selfies. Assim que o estilo (e, no aniversário, a idade) estiver definido, peça as selfies (acao "pedir_fotos").',
+    'Faça um briefing rápido antes das selfies, UMA pergunta por mensagem, para o ensaio sair do jeito dela e não precisar refazer: ' +
+    '1) estilo (aniversário ou corporativo); 2) no aniversário, QUANTOS ANOS ela vai fazer (o número vai nos balões; corporativo: área de atuação); ' +
+    '3) a ROUPA que ela quer nas fotos (cor e estilo, ex: vestido preto longo, blazer azul-marinho); 4) as cores da decoração (aniversário) ou a cor do fundo (corporativo). ' +
+    'Se ela comentar cabelo, maquiagem, acessórios ou enquadramento (ex: mais fechado no rosto), anote nos detalhes. Se ela disser que tanto faz, sugira uma opção elegante e anote. ' +
+    'Apresente o pacote e o preço quando ela demonstrar interesse ou perguntar. Com estilo, idade (aniversário) e roupa definidos, peça as selfies (acao "pedir_fotos").',
   fotos:
     'Você está aguardando as selfies: no MÍNIMO 3 e no máximo 5. Se ela ainda não mandou nenhuma, lembre com carinho como devem ser as fotos. Se mandou menos de 3 (veja "selfies recebidas"), elogie e peça as que faltam, explicando que com mais fotos o ensaio fica muito mais parecido com ela. Com 3 ou mais, elogie, confirme rapidinho algum detalhe importante que esteja faltando (no aniversário, se ainda não souber quantos anos ela vai fazer, pergunte antes) e siga para o pagamento (acao "enviar_pagamento").',
   pagamento:
@@ -644,6 +656,8 @@ ${INSTRUCAO_ETAPA[lead.etapa].replace('{prazo}', lead.etapa === 'gerando' ? text
 - Nome: ${lead.nome || lead.pushName || 'não sabemos ainda'}
 - Estilo escolhido: ${lead.tipo || 'ainda não definido'}
 - Idade que vai fazer (aniversário): ${lead.idade > 0 ? `${lead.idade} anos` : lead.idade === 0 ? 'ela preferiu não dizer' : 'NÃO SABEMOS AINDA'}
+- Roupa para as fotos: ${lead.roupa || 'NÃO SABEMOS AINDA (pergunte antes das selfies)'}
+- Cores da decoração / do fundo: ${lead.cores || 'ainda não definidas (pergunte; se ela não ligar, rosé e dourado no aniversário, cinza no corporativo)'}
 - Detalhes/preferências: ${lead.detalhes || 'nenhum ainda'}
 - Pacote escolhido: ${escolhido ? `${escolhido.fotos} fotos (${brl(escolhido.preco)})` : `ainda não escolheu (vale o principal: ${ps[0].fotos} fotos por ${brl(ps[0].preco)})`}
 - Selfies recebidas: ${lead.fotos.length} (precisamos de no mínimo ${MIN_SELFIES} e no máximo ${MAX_SELFIES})
@@ -652,10 +666,10 @@ ${lead.vendas > 0 ? `- Refações sem custo já usadas: ${lead.refacoes || 0} de
 ${cfg.instrucoesExtras ? `\n## Instruções extras da equipe\n${cfg.instrucoesExtras}\n` : ''}
 ## Formato da resposta
 Responda SOMENTE com um JSON válido, sem nenhum texto fora dele:
-{"mensagens": ["balão 1", "balão 2"], "nome": "primeiro nome da cliente ou null", "tipo": "aniversario" | "corporativo" | null, "idade": quantos anos ela vai fazer (número), 0 se ela preferir não dizer, ou null se ainda não sabe, "pacote": quantidade de fotos do pacote que ela escolheu (${ps.map((p) => p.fotos).join(', ')}) ou null se ela ainda não escolheu, "detalhes": "resumo atualizado das preferências (idade, cores, tema, roupa, área de atuação) ou null", "insatisfeita": true | false, "ajustes": "o que mudar nas fotos (só com acao refazer) ou null", "acao": "nenhuma" | "pedir_fotos" | "enviar_pagamento" | "refazer" | "reembolso" | "humano"}
+{"mensagens": ["balão 1", "balão 2"], "nome": "primeiro nome da cliente ou null", "tipo": "aniversario" | "corporativo" | null, "idade": quantos anos ela vai fazer (número), 0 se ela preferir não dizer, ou null se ainda não sabe, "pacote": quantidade de fotos do pacote que ela escolheu (${ps.map((p) => p.fotos).join(', ')}) ou null se ela ainda não escolheu, "roupa": "roupa que ela quer nas fotos (cor e estilo) ou null", "cores": "cores da decoração (aniversário) ou do fundo (corporativo) ou null", "detalhes": "resumo atualizado das preferências (idade, cores, tema, roupa, área de atuação) ou null", "insatisfeita": true | false, "ajustes": "o que mudar nas fotos (só com acao refazer) ou null", "acao": "nenhuma" | "pedir_fotos" | "enviar_pagamento" | "refazer" | "reembolso" | "humano"}
 
 Regras da "acao":
-- "pedir_fotos": o estilo já está definido (no aniversário, a idade também) e você está pedindo as selfies agora.
+- "pedir_fotos": o estilo e a roupa já estão definidos (no aniversário, a idade também) e você está pedindo as selfies agora.
 - "enviar_pagamento": a cliente já mandou pelo menos ${MIN_SELFIES} selfies e está tudo certo para seguir. NÃO escreva chave Pix nem valor: o sistema envia os dados do Pix (com o valor do pacote escolhido; se ela não escolheu, o principal) logo depois das suas mensagens. Só diga algo como "vou te passar os dados do Pix 👇".
 - "refazer": ela já recebeu o ensaio, não gostou e aceitou refazer sem custo; descreva os ajustes no campo "ajustes".
 - "reembolso": SOMENTE no fim do roteiro de insatisfação, se ela insistir muito no dinheiro de volta.
@@ -694,6 +708,8 @@ function normalizarResposta(r) {
     tipo: tipo.startsWith('aniv') ? 'aniversario' : tipo.startsWith('corp') ? 'corporativo' : null,
     idade: anos === 0 ? 0 : anos >= 1 && anos <= 120 ? anos : null,
     pacote: parseInt(r.pacote, 10) || null, // validado contra os pacotes que existem no turno
+    roupa: vazio(r.roupa) ? null : String(r.roupa).trim().slice(0, 200),
+    cores: vazio(r.cores) ? null : String(r.cores).trim().slice(0, 200),
     detalhes: vazio(r.detalhes) ? null : String(r.detalhes).trim().slice(0, 500),
     insatisfeita: r.insatisfeita === true || r.insatisfeita === 'true',
     ajustes: vazio(r.ajustes) ? null : String(r.ajustes).trim().slice(0, 500),
@@ -724,7 +740,10 @@ async function turno(lead) {
 
   if (lead.etapa === 'pagamento' && (imgs.length || docs.length)) {
     let cls = { tipo: 'comprovante', valor: null, pdf: !!docs.length };
-    if (!docs.length) cls = await ai.classificarImagem(caminhoAbsoluto(imgs.at(-1))).catch(() => ({ tipo: 'comprovante', valor: null }));
+    if (docs.length) {
+      // PDF com texto é lido e conferido igual à imagem; outros documentos ou PDF escaneado ficam para você aprovar
+      if (/\.pdf$/i.test(docs[0])) cls = await ai.lerComprovantePdf(caminhoAbsoluto(docs[0])).catch(() => cls);
+    } else cls = await ai.classificarImagem(caminhoAbsoluto(imgs.at(-1))).catch(() => ({ tipo: 'comprovante', valor: null }));
     if (cls.tipo === 'comprovante') {
       lead.comprovante = docs[0] || imgs.at(-1);
       lead.leitura = cls;
@@ -771,6 +790,8 @@ async function turno(lead) {
   if (r.nome) lead.nome = r.nome;
   if (r.tipo) lead.tipo = r.tipo;
   if (r.idade != null) lead.idade = r.idade;
+  if (r.roupa) lead.roupa = r.roupa;
+  if (r.cores) lead.cores = r.cores;
   if (r.detalhes) lead.detalhes = r.detalhes;
   const pacoteAntes = pacoteDo(lead, cfg).fotos;
   if (r.pacote && pacotes(cfg).some((p) => p.fotos === r.pacote)) lead.pacote = r.pacote; // só os pacotes que existem
@@ -782,6 +803,9 @@ async function turno(lead) {
   const bloqueio = () => {
     if (lead.tipo === 'aniversario' && lead.idade == null && ['pedir_fotos', 'enviar_pagamento'].includes(r.acao))
       return 'IMPORTANTE: você ainda não sabe quantos anos ela vai fazer. Antes de pedir as selfies ou mandar o Pix, pergunte isso agora com carinho (o número vai nos balões do ensaio). Use acao "nenhuma".';
+    //  - sem saber a roupa: não pede selfies nem manda Pix (é o que mais gera refação)
+    if (!lead.roupa && ['pedir_fotos', 'enviar_pagamento'].includes(r.acao))
+      return 'IMPORTANTE: você ainda não sabe a roupa que ela quer nas fotos. Antes de pedir as selfies ou mandar o Pix, pergunte isso agora com carinho (cor e estilo; ex: vestido preto longo, blazer azul-marinho). Se ela disser que tanto faz, sugira uma opção elegante e preencha "roupa" com ela. Use acao "nenhuma".';
     if (r.acao === 'enviar_pagamento' && lead.fotos.length < MIN_SELFIES)
       return `IMPORTANTE: ela mandou só ${lead.fotos.length} selfie(s) e precisamos de no mínimo ${MIN_SELFIES} (de ${MIN_SELFIES} a ${MAX_SELFIES}) para o ensaio ficar parecido com ela. NÃO mande o Pix ainda: elogie e peça com carinho as que faltam (de frente e de ângulos um pouco diferentes, com boa luz, sem filtro). Use acao "nenhuma".`;
     //  - reembolso: só depois de 3 tentativas de reverter
@@ -798,6 +822,8 @@ async function turno(lead) {
     eventos.push(aviso);
     r = normalizarResposta(await ai.conversarJSON(promptSistema(lead, cfg), promptConversa(lead, eventos)));
     if (r.idade != null) lead.idade = r.idade;
+    if (r.roupa) lead.roupa = r.roupa;
+    if (r.cores) lead.cores = r.cores;
     if (bloqueio()) r.acao = aviso.includes('acao "humano"') ? 'humano' : 'nenhuma';
   }
   // cada resposta para uma cliente insatisfeita (que já comprou) conta como uma tentativa de reverter
@@ -834,6 +860,8 @@ async function turno(lead) {
       lead.refacoes = 0;
       lead.ajustes = null;
       lead.reembolso = null;
+      if (!r.roupa) lead.roupa = null; // novo ensaio: pergunta a roupa de novo
+      if (!r.cores) lead.cores = null;
     }
     mudarEtapa(lead, 'fotos');
   } else if (r.acao === 'enviar_pagamento' && lead.fotos.length >= MIN_SELFIES && ['novo', 'conversando', 'fotos', 'pagamento'].includes(lead.etapa)) {
@@ -973,7 +1001,7 @@ function conferirComprovante(lead, cfg) {
   const pacote = pacoteDo(lead, cfg);
   const problemas = [];
   let valorErrado = false;
-  if (cls.pdf) problemas.push('comprovante em PDF: confira manualmente');
+  if (cls.pdf) problemas.push('documento sem texto legível (PDF escaneado ou outro formato): confira manualmente');
   else {
     if (cls.valor == null) problemas.push('não consegui ler o valor');
     else if (cls.valor + 0.01 < pacote.preco) {
@@ -1116,9 +1144,12 @@ async function rodarFila() {
 }
 
 const BASE_IMAGEM =
-  'Fotografia profissional hiper-realista de um ensaio fotográfico em estúdio, feita por fotógrafo profissional com câmera full-frame e lente 85mm. ' +
-  'A pessoa da foto é EXATAMENTE a mesma das selfies de referência: mantenha o rosto, os traços, o formato do rosto, o tom de pele, a cor dos olhos, o cabelo e a idade aparente. ' +
-  'Ela deve ser facilmente reconhecível. Pele natural com textura real, nada de aparência de desenho, boneca ou filtro exagerado. ' +
+  'Fotografia REAL e NATURAL de um ensaio em estúdio, idêntica a uma foto de câmera profissional (full-frame, lente 85mm), sem nenhuma cara de imagem feita por IA. ' +
+  'A pessoa é EXATAMENTE a mesma das selfies de referência: mesmo rosto, traços, formato do rosto, nariz, boca, sobrancelhas, tom de pele, cor dos olhos, cabelo e idade aparente; ' +
+  'quem a conhece tem que reconhecer na hora. ' +
+  'Pele com textura real (poros, pequenas marcas e linhas de expressão naturais), sem suavizar e sem pele de plástico; sem afinar o rosto ou o corpo; olhos, dentes e cabelo naturais; ' +
+  'maquiagem leve e realista (a não ser que ela tenha pedido outra). Expressão e pose espontâneas, como num ensaio de verdade. ' +
+  'Luz de estúdio suave e realista, cores naturais e fiéis: nada saturado, sem HDR, sem brilho artificial e sem desfoque exagerado. ' +
   'Formato retrato vertical (2:3). Sem textos escritos e sem marca d’água (exceto o número da idade nos balões, quando houver).';
 
 // Um ensaio = UM estúdio. O cenário, a luz, a roupa e o cabelo são iguais em todas as fotos;
@@ -1126,14 +1157,20 @@ const BASE_IMAGEM =
 const ESTUDIO = {
   aniversario: (lead) =>
     'CENÁRIO DO ENSAIO (idêntico em todas as fotos): estúdio fotográfico de ensaio de aniversário com fundo liso infinito em tom claro, ' +
-    'um arco orgânico de balões nas cores preferidas da cliente (se ela não disse, rosé e dourado) de um lado do cenário' +
-    (lead.idade > 0 ? `, balões metálicos dourados grandes formando o número ${lead.idade}` : '') +
+    `um arco orgânico de balões ${lead.cores ? `nas cores ${lead.cores}` : 'nas cores preferidas da cliente (se ela não disse, rosé e dourado)'} de um lado do cenário` +
+    (lead.idade > 0 ? `, balões metálicos grandes formando o número ${lead.idade}` : '') +
     ', uma poltrona de veludo e uma mesinha com um bolo de aniversário elegante; chão claro; iluminação de estúdio suave e uniforme. ' +
-    'ROUPA E CABELO (iguais em todas as fotos): um vestido de festa elegante que combine com a decoração (ou a roupa que ela pediu; se a pessoa das selfies for um homem, um traje social elegante combinando com a decoração), maquiagem leve e glamourosa (se for mulher), o mesmo penteado.',
-  corporativo: () =>
-    'CENÁRIO DO ENSAIO (idêntico em todas as fotos): estúdio de retrato corporativo com fundo liso cinza-grafite (ou a cor que ela pediu), ' +
+    'ROUPA E CABELO (iguais em todas as fotos): ' +
+    (lead.roupa
+      ? `${lead.roupa} (exatamente essa roupa, que ela escolheu)`
+      : 'um vestido de festa elegante que combine com a decoração (se a pessoa das selfies for um homem, um traje social elegante)') +
+    ', o mesmo penteado.',
+  corporativo: (lead) =>
+    `CENÁRIO DO ENSAIO (idêntico em todas as fotos): estúdio de retrato corporativo com fundo liso ${lead.cores ? `na cor ${lead.cores}` : 'cinza-grafite'}, ` +
     'iluminação de estúdio suave com luz de recorte, uma banqueta alta de madeira e uma mesinha lateral com notebook e uma xícara de café; visual clean e premium. ' +
-    'ROUPA E CABELO (iguais em todas as fotos): blazer elegante sobre blusa ou camisa social (ou a roupa que ela pediu), maquiagem natural (se for mulher), o mesmo penteado.',
+    'ROUPA E CABELO (iguais em todas as fotos): ' +
+    (lead.roupa ? `${lead.roupa} (exatamente essa roupa, que ela escolheu)` : 'blazer elegante sobre blusa ou camisa social') +
+    ', o mesmo penteado.',
 };
 
 const POSES = {
@@ -1181,7 +1218,9 @@ export function montarPrompts(lead, qtd) {
   const tipo = ESTUDIO[lead.tipo] ? lead.tipo : 'corporativo';
   const poses = POSES[tipo](lead);
   const idade = tipo === 'aniversario' && lead.idade > 0 ? ` Ela está fazendo ${lead.idade} anos.` : '';
-  const prefs = lead.detalhes ? ` Preferências da cliente: ${lead.detalhes}. Siga essas preferências (cores, roupa, detalhes) sem mudar o estúdio.` : '';
+  const prefs = lead.detalhes
+    ? ` Preferências da cliente: ${lead.detalhes}. Siga essas preferências sem mudar o estúdio; se ela pediu enquadramento (ex: mais fechado no rosto), estilo ou acessórios, isso vale mais que a pose sugerida, em todas as fotos.`
+    : '';
   // ensaio refeito: o que ela não gostou vira prioridade, igual em todas as fotos
   const ajustes = lead.ajustes ? `\n\nAJUSTES PEDIDOS PELA CLIENTE (prioridade máxima, aplicar em todas as fotos, mantendo o rosto dela): ${lead.ajustes}` : '';
   return Array.from(
@@ -1286,11 +1325,41 @@ const RESERVA_FOLLOWUP = [
   (n) => `Oi${n ? `, ${n}` : ''}! Como não tive retorno, vou parar de te mandar mensagem para não incomodar 💛 Quando quiser fazer o seu ensaio, é só me chamar. Um beijo!`,
 ];
 
+// Quem PAROU NO PIX é o lead mais quente: follow-up próprio, com um lembrete rápido (FOLLOWUP_PIX_MS, padrão 30 min),
+// lembretes nos dias 1, 2 (com o próximo pacote menor, se o valor estiver pesando) e 3, e despedida no 4º dia.
+function passosPix(lead) {
+  const atual = pacoteDo(lead);
+  const menor = pacotes()
+    .filter((p) => p.fotos < atual.fotos)
+    .sort((a, b) => b.fotos - a.fotos)[0];
+  return [
+    'Este é um lembrete rápido (ela recebeu o Pix há pouco e não mandou o comprovante): pergunte com leveza se conseguiu fazer o Pix e se ofereça para reenviar o copia e cola ou tirar alguma dúvida. Nada de pressão.',
+    'Este é o lembrete 1 de 3 do Pix (1 dia): lembre do ensaio dela (estilo, idade, roupa) e diga que é só pagar e mandar o comprovante que você já começa; ofereça ajuda com o pagamento.',
+    menor
+      ? `Este é o lembrete 2 de 3 do Pix (2 dias): se o valor estiver pesando, ofereça o próximo pacote menor: ${menor.fotos} fotos por ${brl(menor.preco)} (só se ela aceitar coloque "pacote": ${menor.fotos}). Não invente desconto.`
+      : 'Este é o lembrete 2 de 3 do Pix (2 dias): desperte o desejo pelo ensaio e se ofereça para ajudar no que estiver travando o pagamento.',
+    'Este é o lembrete 3 de 3 do Pix (3 dias): último lembrete, gentil e direto, perguntando se ela ainda quer o ensaio. Não invente promoção, desconto nem prazo.',
+    PASSOS_FOLLOWUP[3],
+  ];
+}
+const RESERVA_PIX = [
+  (n) => `Oi${n ? `, ${n}` : ''}! Conseguiu fazer o Pix? Se tiver dado algum problema, te mando o copia e cola de novo 💛`,
+  ...RESERVA_FOLLOWUP,
+];
+// quando sai cada mensagem, contando da última mensagem sem resposta
+const cadencia = (f) =>
+  f.tipo === 'pix'
+    ? [env.followupPixMs, 1 * env.followupDiaMs, 2 * env.followupDiaMs, 3 * env.followupDiaMs, 4 * env.followupDiaMs]
+    : [1, 2, 3, 4].map((d) => d * env.followupDiaMs);
+const MOTIVO_CURTO = { conversando: 'conversa', fotos: 'selfies', pagamento: 'pix' };
+
 function proximoFollowup(lead) {
   const f = lead.followup;
-  if (!f || f.enviados >= 4) return null;
-  const pelaCadencia = Date.parse(f.inicio) + (f.enviados + 1) * env.followupDiaMs;
-  const intervaloMinimo = f.ultimoEnvio ? Date.parse(f.ultimoEnvio) + env.followupDiaMs * 0.8 : 0; // nunca 2 no mesmo dia
+  const quando = f ? cadencia(f) : [];
+  if (!f || f.enviados >= quando.length) return null;
+  const pelaCadencia = Date.parse(f.inicio) + quando[f.enviados];
+  // nunca 2 no mesmo dia (o lembrete rápido do Pix não conta)
+  const intervaloMinimo = f.ultimoEnvio && !(f.tipo === 'pix' && f.enviados === 1) ? Date.parse(f.ultimoEnvio) + env.followupDiaMs * 0.8 : 0;
   // fora do horário (ex: 23h) fica para o próximo início do horário (ex: 9h)
   const d = new Date(Math.max(pelaCadencia, intervaloMinimo));
   const [ini, fim] = env.followupHorario;
@@ -1303,7 +1372,8 @@ function deveEntrarNoFollowup(lead) {
   if (!ETAPAS_FOLLOWUP.includes(lead.etapa) || lead.pausado || lead.followup) return false;
   const ult = lead.mensagens.at(-1);
   if (!ult || ult.de === 'cliente') return false; // só quando é a cliente que está devendo resposta
-  return Date.now() - Date.parse(ult.em) >= env.followupDiaMs;
+  // parou no Pix: entra logo (lembrete rápido); nas outras etapas, depois de 1 dia
+  return Date.now() - Date.parse(ult.em) >= (lead.etapa === 'pagamento' ? env.followupPixMs : env.followupDiaMs);
 }
 
 // a cliente respondeu (no follow-up ou já em Perdidos): volta para a etapa onde estava
@@ -1317,10 +1387,12 @@ function sairDoFollowup(lead) {
 
 async function enviarFollowup(lead) {
   const f = lead.followup;
-  const n = f.enviados; // 0, 1, 2 = lembretes | 3 = despedida
+  const passos = f.tipo === 'pix' ? passosPix(lead) : PASSOS_FOLLOWUP;
+  const reservas = f.tipo === 'pix' ? RESERVA_PIX : RESERVA_FOLLOWUP;
+  const n = f.enviados; // lembretes... e a última é a despedida
   let mensagens = [];
   try {
-    const evento = `A cliente parou de responder: ${MOTIVO_FOLLOWUP[f.etapaAnterior] || 'ela parou de responder'}. ${PASSOS_FOLLOWUP[n]}`;
+    const evento = `A cliente parou de responder: ${MOTIVO_FOLLOWUP[f.etapaAnterior] || 'ela parou de responder'}. ${passos[n]}`;
     const pedido =
       'Escreva agora a mensagem de follow-up, no formato JSON combinado: 1 ou 2 balões curtos e naturais, sem repetir o que você já disse antes, com acao "nenhuma".';
     const r = normalizarResposta(await ai.conversarJSON(promptSistema(lead, getSettings()), promptConversa(lead, [evento], pedido)));
@@ -1328,15 +1400,16 @@ async function enviarFollowup(lead) {
   } catch (e) {
     console.error(`  [follow-up] IA falhou, usando a mensagem padrão:`, e.message);
   }
-  if (!mensagens.length) mensagens = [RESERVA_FOLLOWUP[n](primeiroNome(lead))];
+  if (!mensagens.length) mensagens = [reservas[n](primeiroNome(lead))];
   // ela pode ter respondido (ou você pausou) enquanto a IA escrevia
   const cfg = getSettings();
   if (lead.followup !== f || lead.etapa !== 'followup' || lead.pausado || !cfg.juliaAtiva || !cfg.followupAtivo) return;
   await falar(lead, mensagens);
   f.enviados = n + 1;
   f.ultimoEnvio = agora();
-  console.log(`  [follow-up] ****${String(lead.id).slice(-4)} ${f.enviados <= 3 ? `lembrete ${f.enviados}/3` : 'despedida'} enviado`);
-  if (f.enviados >= 4) {
+  const fim = f.enviados >= passos.length;
+  console.log(`  [follow-up ${f.tipo || 'normal'}] ****${String(lead.id).slice(-4)} ${fim ? 'despedida' : `lembrete ${f.enviados}/${passos.length - 1}`} enviado`);
+  if (fim) {
     // despediu no 4º dia: vai para Perdidos
     f.encerrado = true;
     lead.voltarPara = f.etapaAnterior;
@@ -1356,7 +1429,7 @@ export async function verificarFollowups() {
     for (const lead of Object.values(db().leads)) {
       try {
         if (deveEntrarNoFollowup(lead)) {
-          lead.followup = { inicio: lead.mensagens.at(-1).em, enviados: 0, etapaAnterior: lead.etapa };
+          lead.followup = { inicio: lead.mensagens.at(-1).em, enviados: 0, etapaAnterior: lead.etapa, tipo: lead.etapa === 'pagamento' ? 'pix' : 'normal' };
           mudarEtapa(lead, 'followup');
         }
         if (lead.etapa !== 'followup' || !lead.followup || lead.pausado) continue;
@@ -1394,7 +1467,8 @@ export function moverEtapa(lead, etapa) {
   if (etapa === lead.etapa) return;
   if (etapa === 'followup') {
     // movida à mão para o follow-up: o 1º lembrete sai em 1 dia
-    lead.followup = { inicio: agora(), enviados: 0, etapaAnterior: ETAPAS_FOLLOWUP.includes(lead.etapa) ? lead.etapa : 'conversando' };
+    const etapaAnterior = ETAPAS_FOLLOWUP.includes(lead.etapa) ? lead.etapa : 'conversando';
+    lead.followup = { inicio: agora(), enviados: 0, etapaAnterior, tipo: etapaAnterior === 'pagamento' ? 'pix' : 'normal' };
   } else if (etapa === 'perdido') {
     // movida à mão para Perdidos: se ela voltar a falar, retorna para onde estava
     lead.voltarPara = lead.followup?.etapaAnterior || lead.etapa;
