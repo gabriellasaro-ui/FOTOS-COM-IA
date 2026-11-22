@@ -153,8 +153,17 @@ function envDoCodex() {
   return e;
 }
 
+// O Codex roda SEM a ferramenta de comandos: a Juliana só precisa de texto e da geração de imagem nativa.
+// Mais seguro (nenhuma cliente consegue fazer a IA rodar comandos) e funciona em servidores/containers
+// onde o sandbox do Codex não roda (erro "bwrap: No permissions to create a new namespace").
+const SEM_COMANDOS = ['--disable', 'shell_tool', '--disable', 'unified_exec'];
+
+// id da sessão que o Codex imprime no início ("session id: 01a2...")
+const sessaoDo = (saida) => (String(saida).match(/session id:\s*([0-9a-f-]{36})/i) || [])[1] || null;
+
 // Roda o Codex CLI com o prompt via stdin. Todos os argumentos são fixos/sem espaços
 // (arquivos relativos à pasta de trabalho), então é seguro montar a linha de comando no Windows.
+// Devolve { out, err }.
 function rodarCodex(args, prompt, cwd, timeoutMs) {
   return new Promise((resolve, reject) => {
     const opcoes = { cwd, env: envDoCodex() };
@@ -176,7 +185,7 @@ function rodarCodex(args, prompt, cwd, timeoutMs) {
     });
     filho.on('close', (code) => {
       clearTimeout(timer);
-      if (code === 0) resolve(out);
+      if (code === 0) resolve({ out, err });
       else reject(new Error(`Codex saiu com código ${code}: ${(err || out).trim().slice(-500)}`));
     });
     filho.stdin.on('error', () => {});
@@ -210,8 +219,8 @@ async function codexTextoAgora(prompt, imagens) {
   const dir = pastaTemp('chat');
   try {
     const anexos = copiarAnexos(imagens, dir, 'anexo');
-    const out = await rodarCodex(
-      ['exec', ...anexos.flatMap((n) => ['-i', n]), '--skip-git-repo-check', '--sandbox', 'read-only', ...argsModelo(), '-o', 'resposta.txt', '-'],
+    const { out } = await rodarCodex(
+      ['exec', ...SEM_COMANDOS, ...anexos.flatMap((n) => ['-i', n]), '--skip-git-repo-check', '--sandbox', 'read-only', ...argsModelo(), '-o', 'resposta.txt', '-'],
       prompt,
       dir,
       180000
@@ -248,22 +257,24 @@ async function codexImagemAgora(referencias, prompt, cenario) {
     const instrucao =
       `${prompt}\n\n` +
       'INSTRUÇÕES TÉCNICAS (siga à risca):\n' +
-      '- Use a sua ferramenta nativa de geração de imagens para criar exatamente UMA imagem.\n' +
+      '- Use a sua ferramenta nativa de geração de imagens (image_gen) para criar exatamente UMA imagem, direto, sem ler arquivos e sem rodar comandos.\n' +
       `- As imagens ${selfies.join(', ')} são selfies da cliente: use-as como referência do rosto e da aparência dela.\n` +
       (cenario ? `- A imagem ${anexos.at(-1)} ${TEXTO_CENARIO}\n` : '') +
-      '- Depois de gerar, salve uma cópia da imagem final nesta pasta com o nome resultado.png.\n' +
-      '- Não escreva código, não crie outros arquivos e não faça perguntas. No final responda só com o caminho do arquivo.';
-    const out = await rodarCodex(
-      ['exec', ...anexos.flatMap((n) => ['-i', n]), '--skip-git-repo-check', '--sandbox', 'workspace-write', ...argsModelo(), '-o', 'resposta.txt', '-'],
+      '- Não escreva código e não faça perguntas. Depois de gerar, responda só "pronto".';
+    const { out, err } = await rodarCodex(
+      ['exec', ...SEM_COMANDOS, ...anexos.flatMap((n) => ['-i', n]), '--skip-git-repo-check', '--sandbox', 'workspace-write', ...argsModelo(), '-o', 'resposta.txt', '-'],
       instrucao,
       dir,
       8 * 60000
     );
     const arqResp = path.join(dir, 'resposta.txt');
     const resposta = fs.existsSync(arqResp) ? fs.readFileSync(arqResp, 'utf8') : out;
-    const arquivo = acharImagemGerada(dir, anexos, inicio, resposta);
+    const sessao = sessaoDo(`${out}\n${err}`);
+    const arquivo = acharImagemGerada(dir, anexos, inicio, resposta, sessao);
     if (!arquivo) throw new Error('o Codex terminou mas não achei a imagem gerada. Resposta: ' + resposta.trim().slice(0, 300));
     const buffer = fs.readFileSync(arquivo);
+    // a pasta da sessão no $CODEX_HOME é só desta geração: apaga para o disco não lotar
+    if (sessao && arquivo.includes(sessao)) fs.rmSync(path.join(pastaGeradas(), sessao), { recursive: true, force: true });
     if (!reservarImagem(buffer)) throw new Error('o Codex devolveu uma imagem repetida; vou gerar de novo');
     return { buffer, ext: path.extname(arquivo).slice(1).toLowerCase().replace('jpeg', 'jpg') || 'png' };
   } finally {
@@ -282,17 +293,23 @@ function listarRecursivo(dir, prof = 0) {
 const maisRecente = (arquivos) =>
   arquivos.map((f) => ({ f, t: fs.statSync(f).mtimeMs })).sort((a, b) => b.t - a.t)[0]?.f || null;
 
-function acharImagemGerada(dir, ignorar, desde, resposta) {
+const pastaGeradas = () => path.join(env.codexHome || process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'generated_images');
+
+function acharImagemGerada(dir, ignorar, desde, resposta, sessao) {
+  // 0) a pasta desta sessão do Codex ($CODEX_HOME/generated_images/<sessão>): exata, mesmo com várias ao mesmo tempo
+  if (sessao) {
+    const daSessao = listarRecursivo(path.join(pastaGeradas(), sessao)).filter(ehImagem);
+    if (daSessao.length) return maisRecente(daSessao);
+  }
   // 1) resultado.png (ou qualquer imagem nova) na pasta de trabalho
   const locais = fs.readdirSync(dir).filter((f) => ehImagem(f) && !ignorar.includes(f)).map((f) => path.join(dir, f));
   if (locais.length) return maisRecente(locais);
   // 2) caminho citado na resposta do Codex
   const citados = String(resposta).match(/(?:[A-Za-z]:\\|\/)[^\s"'`*]+?\.(?:png|jpe?g|webp)/gi) || [];
   for (const c of citados) if (fs.existsSync(c) && fs.statSync(c).mtimeMs >= desde) return c;
-  // 3) pasta onde o Codex guarda as imagens geradas ($CODEX_HOME/generated_images)
-  const home = env.codexHome || process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
+  // 3) a mais nova em $CODEX_HOME/generated_images
   // (pula as que já foram entregues a outro pedido: com fotos em paralelo, a pasta é compartilhada)
-  const gerados = listarRecursivo(path.join(home, 'generated_images')).filter(
+  const gerados = listarRecursivo(pastaGeradas()).filter(
     (f) => ehImagem(f) && fs.statSync(f).mtimeMs >= desde && !imagensUsadas.has(digital(fs.readFileSync(f)))
   );
   return maisRecente(gerados);
