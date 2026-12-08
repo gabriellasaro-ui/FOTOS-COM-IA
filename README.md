@@ -1,9 +1,9 @@
 # Juliana: vendedora de ensaios com IA no WhatsApp
 
-A Juliana atende as clientes que chegam pelos anúncios, vende o ensaio (aniversário ou corporativo), cobra via Pix, gera as fotos com o ChatGPT (Codex CLI) e entrega tudo no WhatsApp. O painel mostra o QR code e o funil ao vivo.
+A Juliana atende as clientes que chegam pelos anúncios, vende o ensaio (aniversário, infantil, família, casal, pet, gestante, corporativo...), cobra via Pix, gera as fotos com o ChatGPT (Codex CLI) e entrega tudo no WhatsApp. O painel mostra o QR code, o funil de conversão e os leads ao vivo.
 
 ```
-Anúncio → Novo lead → Em atendimento → Aguardando selfies → Aguardando Pix → Comprovante → Gerando fotos → Entregue
+Anúncio → Novo lead → Em atendimento → Aguardando fotos → Aguardando Pix → Comprovante → Gerando fotos → Entregue
                                     ↘ parou de responder → Follow-up (não pagou) → Perdidos (despedida no 4º dia)
 ```
 
@@ -35,6 +35,9 @@ A Juliana **só responde lead novo que chegou pelo anúncio** (Clique para o Wha
 2. **Contatos do seu WhatsApp**: lidos da Evo GO ao conectar e a cada 30 min.
 3. **Conversas que já existiam**: o histórico sincronizado ao conectar, mensagens com mais de 10 min chegando na sincronização e qualquer conversa em que você falou primeiro.
 4. **Quem não veio de anúncio**: a pessoa é ignorada.
+5. **Quem você marcou como "Não é lead"** (botão no card): sai do funil e a Juliana nunca mais responde aquele número.
+
+O seu próprio número nunca entra num lead: as conversas que você tem pelo celular com colegas, família ou fornecedores não aparecem no painel e não recebem resposta da Juliana.
 
 Para testar com o seu outro celular, coloque o número em **Configurações → Números de teste** (com DDD; o 55 é colocado sozinho, vários números separados por vírgula). Em produção, deixe vazio.
 O painel mostra quantos contatos estão protegidos e quantas mensagens foram ignoradas.
@@ -69,7 +72,13 @@ Na primeira subida, o Whisper baixa o modelo de áudio (~500 MB) para `/app/data
 - Espera a cliente terminar de digitar (`DEBOUNCE_MS`) e responde em 1 a 3 balões curtos, com "digitando…".
 - Captura de qual anúncio a cliente veio (título, link e ID do anúncio).
 - **Pacotes** (Configurações → Produto, formato `fotos=preço`): `15=24,90; 10=19,90; 5=12,90; 2=7,90`. Ela oferece SEMPRE o principal primeiro (15 fotos por R$ 24,90). Só se a cliente recusar, desce um pacote de cada vez (10 → 5 → 2). Nenhum outro pacote existe.
-- **Selfies**: mínimo 3, máximo 5. Com menos de 3 ela não manda o Pix, pede as que faltam. Na geração entram as 5 mais recentes.
+- **Primeira mensagem**: ela se apresenta, reage ao que a cliente escreveu e pergunta o que ela quer. O preço vem depois (na 2ª ou 3ª mensagem), a não ser que a cliente pergunte o preço logo de cara.
+- **Qualquer ensaio**: aniversário (de qualquer pessoa), infantil/bebê, família, casal/namorados, pet, gestante, corporativo, homenagem a quem já faleceu. Ela pergunta quem vai aparecer nas fotos.
+- **Fotos de referência**: da pessoa principal, mínimo 3 (máximo 5); de cada outra pessoa ou pet, mínimo 2. Faltando fotos de alguém, ela não manda o Pix e pede as que faltam, dizendo de quem. Na geração, cada foto vai com a legenda de quem é (para o rosto certo ir na pessoa certa).
+- **Foto de exemplo x foto da cliente**: foto de outra pessoa, de ensaio pronto, de look ou de cenário ("quero desse jeito") vira só **inspiração** (estilo, roupa, cenário). Ela nunca é usada como rosto.
+- **Ensaio feito por outra empresa**: se a cliente mostrar fotos que não foram feitas por nós e reclamar, a Juliana não oferece refazer de graça (refação e reembolso só valem para quem comprou com a gente). Ela acolhe e convida para fazer o nosso.
+- **Fotos de exemplo do portfólio** (Configurações → Fotos de exemplo): cadastre fotos que você pode mostrar. Quando a cliente pede para ver trabalhos, a Juliana manda até 4 (primeiro as do mesmo estilo). Sem fotos cadastradas, você recebe um aviso.
+- **Comprovante antes do Pix** (ex: você passou o Pix pelo celular): ela guarda e confere quando as fotos estiverem completas, sem mandar outro Pix.
 - O Pix sai com o valor do pacote escolhido (chave + **copia e cola**).
 - **Conferência do comprovante** (imagem ou **PDF com texto**; PDF escaneado vai para você): ela lê o comprovante e confere 4 coisas: o **valor** do pacote, **quem recebeu** (o "Nome no Pix" ou a chave, mesmo mascarados), a **data** (depois do Pix que ela mandou) e se o comprovante é **inédito** (o mesmo ID ou a mesma imagem não vale duas vezes).
   - Tudo certo e **Aprovar automaticamente** ligado: aprova e gera sozinha.
@@ -79,7 +88,7 @@ Na primeira subida, o Whisper baixa o modelo de áudio (~500 MB) para `/app/data
   - A imagem não prova que o dinheiro caiu (comprovante pode ser montado). Para 100%, só integrando com o banco.
 - **Áudio**: a Juliana ouve. O áudio é transcrito pelo Whisper rodando no seu computador (grátis, sem chave, uns 5 s por áudio) e ela responde ao que a cliente falou. No painel você pode ouvir o áudio e ler a transcrição. Áudio mudo ou que falhou: ela pede para mandar de novo.
 - **Entrega**: ela gera todas as fotos primeiro, manda todas seguidas e só no final: "Prontinho! Esse é o seu ensaio ✨" e "Espero que você ame!".
-- **Briefing antes das selfies** (uma pergunta por vez): estilo, idade (aniversário), **roupa** (cor e estilo) e cores da decoração/fundo. Sem saber a roupa ela não pede selfies nem manda Pix. A roupa e as cores vão direto no pedido das fotos.
+- **Briefing antes das fotos** (uma pergunta por vez): ocasião, quem aparece, idade (aniversário), **roupa** de cada pessoa (cor e estilo), cores e cenário. Sem saber a roupa ela não pede fotos nem manda Pix. Tudo isso vai direto no pedido das fotos, e num ensaio com mais gente a IA planeja quem aparece em cada foto (todas no mesmo cenário).
 - **Fotos naturais**: pele com textura real, sem cara de IA, sem afinar rosto/corpo, cores fiéis.
 - **Follow-up** (coluna "Follow-up (não pagou)"): o card mostra onde ela parou (💬 conversa, 📷 selfies, 💳 Pix).
   - Parou na conversa ou nas selfies: 1 lembrete por dia nos dias 1, 2 e 3 e despedida no 4º dia.
@@ -93,6 +102,8 @@ Na primeira subida, o Whisper baixa o modelo de áudio (~500 MB) para `/app/data
   Os ensaios saem um de cada vez, com `IMAGENS_PARALELO` (3) fotos do mesmo ensaio ao mesmo tempo (≈ 7 a 8 min por ensaio de 10 fotos).
   Com fila, a Juliana calcula o prazo real (nunca promete "30 minutos" se a fila não deixa) e você recebe aviso se passar de 1 hora.
 - Pediu humano, ou você respondeu pelo celular? A Juliana pausa naquela conversa. Retome no painel.
+- **Venda feita por fora** (Pix combinado pelo celular): no card, escolha o pacote e clique em **💰 Registrar venda**. Entra no faturamento e na conversão.
+- **Painel**: indicadores do dia (leads, vendas, faturamento, conversão, ticket médio), funil de conversão (chegaram → conversaram → mandaram fotos → receberam o Pix → compraram), busca, filtro **Precisam de você** e destaque nos cards que esperam uma resposta sua.
 - Se perguntarem se é robô, ela diz que é a assistente virtual da marca.
 
 ## Envio dos leads

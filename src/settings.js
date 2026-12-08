@@ -21,9 +21,12 @@ export const PADRAO = {
   numeroAvisos: '',
   avisarNovoLead: false,
   webhookLeads: '',
-  instrucoesExtras:
-    'Se a cliente não gostar de alguma foto, diga que ela pode avisar e a gente ajusta sem custo.',
+  instrucoesExtras: '',
 };
+
+// texto padrão antigo: fazia a Juliana repetir "ajusta sem custo" em toda mensagem (até para quem nunca comprou).
+// A garantia agora está no prompt, no momento certo.
+const INSTRUCAO_ANTIGA = 'Se a cliente não gostar de alguma foto, diga que ela pode avisar e a gente ajusta sem custo.';
 
 // número digitado sem o 55 (DDD + número = 10 ou 11 dígitos) ganha o 55 na frente
 export const numeroCompleto = (v) => {
@@ -40,6 +43,7 @@ const listaNumeros = (v) =>
 
 export function getSettings() {
   const c = { ...PADRAO, ...(db().config || {}) };
+  if (String(c.instrucoesExtras).trim() === INSTRUCAO_ANTIGA) c.instrucoesExtras = '';
   c.numeroAvisos = numeroCompleto(c.numeroAvisos);
   c.numerosTeste = listaNumeros(c.numerosTeste);
   return c;

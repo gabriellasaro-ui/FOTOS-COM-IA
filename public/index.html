@@ -26,6 +26,11 @@
 
   <div id="avisos"></div>
   <section class="kpis" id="kpis"></section>
+  <section class="conversao" id="conversao" title="Quantos leads chegaram em cada passo da venda"></section>
+  <div class="filtros">
+    <input id="busca" type="search" placeholder="Buscar por nome ou número…" autocomplete="off">
+    <label class="check pequeno"><input type="checkbox" id="soAtencao"> Só quem precisa de você</label>
+  </div>
   <main class="funil" id="funil"></main>
 
   <!-- detalhes do lead -->
@@ -64,6 +69,17 @@
         <label>Pacotes (fotos=preço, separados por ;)<input name="pacotes" placeholder="15=24,90; 10=19,90; 5=12,90; 2=7,90"></label>
         <label>Pacote principal, sempre oferecido primeiro (nº de fotos)<input name="pacotePrincipal" type="number" min="1" max="20"></label>
         <label>Prazo de entrega<input name="prazo" placeholder="em poucos minutos"></label>
+      </div>
+
+      <h3>Fotos de exemplo (portfólio)</h3>
+      <p class="muted">A Juliana mostra estas fotos quando a cliente pede para ver trabalhos, modelos ou prévia (até 4 por vez, primeiro as do mesmo estilo).
+        Use só fotos que você pode mostrar (suas, de teste ou com autorização da cliente).</p>
+      <div class="portfolio" id="portfolio"></div>
+      <div class="portfolio-add">
+        <select id="portTipo"></select>
+        <label class="btn" for="portArquivo">＋ Adicionar fotos</label>
+        <input id="portArquivo" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden>
+        <span id="portMsg" class="muted"></span>
       </div>
 
       <h3>Pix</h3>

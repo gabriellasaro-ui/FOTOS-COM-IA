@@ -43,12 +43,31 @@ function toast(msg) {
   toastTimer = setTimeout(() => (t.hidden = true), 4000);
 }
 
-const estado = { etapas: [], leads: new Map(), config: {}, aberto: null, whats: null, flash: new Set() };
+const estado = { etapas: [], tipos: [], pacotes: [], leads: new Map(), config: {}, aberto: null, whats: null, flash: new Set(), busca: '', soAtencao: false };
+
+// estilos de ensaio (a Juliana faz qualquer um que a cliente pedir)
+const TIPO = {
+  aniversario: { nome: 'Aniversário', emoji: '🎂', cls: 'aniv' },
+  corporativo: { nome: 'Corporativo', emoji: '💼', cls: 'corp' },
+  infantil: { nome: 'Infantil', emoji: '🧸', cls: 'aniv' },
+  familia: { nome: 'Família', emoji: '👨‍👩‍👧', cls: 'corp' },
+  casal: { nome: 'Casal', emoji: '💑', cls: 'aniv' },
+  pet: { nome: 'Pet', emoji: '🐾', cls: 'corp' },
+  gestante: { nome: 'Gestante', emoji: '🤰', cls: 'aniv' },
+  outro: { nome: 'Outro', emoji: '📸', cls: '' },
+  geral: { nome: 'Geral (qualquer estilo)', emoji: '📸', cls: '' },
+};
+const nomeTipo = (t) => TIPO[t]?.nome || t || '—';
+
+// a cliente escreveu e a Juliana está pausada: alguém da equipe precisa responder
+const precisaDeVoce = (l) => (l.pausado && l.ultima?.de === 'cliente') || l.etapa === 'comprovante' || (l.reembolso && !l.reembolso.feitoEm) || !!l.erro;
 
 // ------------------------------------------------------------ carga inicial
 async function carregarEstado() {
   const e = await api('GET', '/api/estado');
   estado.etapas = e.etapas;
+  estado.tipos = e.tipos || [];
+  estado.pacotes = e.pacotes || [];
   estado.config = e.config;
   estado.protecao = e.protecao;
   $('#juliaAtiva').checked = e.config.juliaAtiva;
@@ -92,22 +111,44 @@ function render() {
   });
 }
 
+const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : '—');
+
 function renderKpis() {
   const leads = [...estado.leads.values()];
   const hoje = new Date().toDateString();
+  const compras = leads.flatMap((l) => l.compras || []);
+  const comprasHoje = compras.filter((c) => new Date(c.em).toDateString() === hoje);
   const vendas = leads.reduce((s, l) => s + (l.vendas || 0), 0);
   const fat = leads.reduce((s, l) => s + (l.valorTotal || 0), 0);
   const compradoras = leads.filter((l) => l.vendas > 0).length;
+  const atencao = leads.filter(precisaDeVoce).length;
   const kpis = [
-    ['Leads hoje', leads.filter((l) => new Date(l.criadoEm).toDateString() === hoje).length],
-    ['Leads total', leads.length],
-    ['Vieram de anúncio', leads.filter((l) => l.origem?.anuncio).length],
-    ['Vendas', vendas],
-    ['Faturamento', brl(fat)],
-    ['Conversão', leads.length ? `${((compradoras / leads.length) * 100).toFixed(1)}%` : '—'],
-    ['🔒 Base protegida', estado.protecao?.baseProtegida ?? '—'],
+    ['Leads hoje', leads.filter((l) => new Date(l.criadoEm).toDateString() === hoje).length, `${leads.length} no total`],
+    ['Vendas hoje', comprasHoje.length, `${vendas} no total`],
+    ['Faturamento hoje', brl(comprasHoje.reduce((s, c) => s + (c.valor || 0), 0)), `${brl(fat)} no total`],
+    ['Conversão', pct(compradoras, leads.length), `${compradoras} de ${leads.length} leads compraram`],
+    ['Ticket médio', vendas ? brl(fat / vendas) : '—', 'por venda'],
+    ['Precisam de você', atencao, 'responder, aprovar ou corrigir', atencao ? 'alerta' : ''],
+    ['🔒 Base protegida', estado.protecao?.baseProtegida ?? '—', 'a Juliana nunca fala com eles'],
   ];
-  $('#kpis').innerHTML = kpis.map(([k, v]) => `<div class="kpi"><span>${k}</span><b>${v}</b></div>`).join('');
+  $('#kpis').innerHTML = kpis
+    .map(([k, v, sub, cls]) => `<div class="kpi ${cls || ''}"><span>${k}</span><b>${v}</b><small>${esc(sub)}</small></div>`)
+    .join('');
+
+  // funil de conversão: quantos leads chegaram em cada passo
+  const passos = [
+    ['Chegaram', leads.length],
+    ['Conversaram', leads.filter((l) => l.respondeu).length],
+    ['Mandaram fotos', leads.filter((l) => l.fotos > 0).length],
+    ['Receberam o Pix', leads.filter((l) => l.pixEnviado || l.vendas > 0).length],
+    ['Compraram', compradoras],
+  ];
+  $('#conversao').innerHTML = passos
+    .map(([nome, n], i) => {
+      const largura = leads.length ? Math.max(4, Math.round((n / leads.length) * 100)) : 0;
+      return `<div class="passo"><div class="passo-topo"><span>${nome}</span><b>${n}</b>${i ? `<small>${pct(n, passos[i - 1][1])} do passo anterior</small>` : ''}</div><div class="barra"><i style="width:${largura}%"></i></div></div>`;
+    })
+    .join('');
 }
 
 // resultado da conferência automática do comprovante (valor, recebedor, data, repetido)
@@ -124,8 +165,11 @@ function conferenciaHtml(c) {
 
 function card(l) {
   const tags = [];
-  if (l.tipo === 'aniversario') tags.push(`<span class="tag aniv">🎂 Aniversário${l.idade > 0 ? ` · ${l.idade} anos` : ''}</span>`);
-  if (l.tipo === 'corporativo') tags.push('<span class="tag corp">Corporativo</span>');
+  if (l.pausado && l.ultima?.de === 'cliente') tags.push('<span class="tag erro">💬 Aguardando você</span>');
+  if (TIPO[l.tipo])
+    tags.push(`<span class="tag ${TIPO[l.tipo].cls}">${TIPO[l.tipo].emoji} ${TIPO[l.tipo].nome}${l.tipo === 'aniversario' && l.idade > 0 ? ` · ${l.idade} anos` : ''}</span>`);
+  if (l.pessoas > 1) tags.push(`<span class="tag">👥 ${l.pessoas} no ensaio</span>`);
+  if (l.etapa === 'fotos' && l.faltamFotos > 0) tags.push(`<span class="tag">📷 faltam ${l.faltamFotos} foto${l.faltamFotos > 1 ? 's' : ''}</span>`);
   if (l.origem?.anuncio) tags.push(`<span class="tag ad" title="${esc(l.origem.titulo)}">Anúncio</span>`);
   if (l.pacote) tags.push(`<span class="tag">📦 ${l.pacote} fotos</span>`);
   if (l.etapa === 'comprovante' && l.conferenciaOk === false) tags.push('<span class="tag erro">⚠️ Conferir comprovante</span>');
@@ -146,7 +190,7 @@ function card(l) {
   if (l.pausado) tags.push('<span class="tag pausa">⏸ Juliana pausada</span>');
   if (l.erro) tags.push(`<span class="tag erro" title="${esc(l.erro)}">Erro</span>`);
   const quem = l.ultima?.de === 'cliente' ? '' : l.ultima?.de === 'juliana' ? 'Juliana: ' : 'Você: ';
-  return `<button class="card ${estado.flash.has(l.id) ? 'novo-flash' : ''}" data-id="${esc(l.id)}">
+  return `<button class="card ${estado.flash.has(l.id) ? 'novo-flash' : ''} ${precisaDeVoce(l) ? 'atencao' : ''}" data-id="${esc(l.id)}">
     <div class="card-linha"><span class="card-nome">${esc(l.nome || numeroBonito(l.numero))}</span><span class="card-tempo">${tempo(l.atualizadoEm)}</span></div>
     <div class="card-msg">${l.ultima ? esc(quem + l.ultima.texto) : '&nbsp;'}</div>
     ${tags.length ? `<div class="tags">${tags.join('')}</div>` : ''}
@@ -155,11 +199,16 @@ function card(l) {
 
 function renderFunil() {
   const grupos = Object.fromEntries(estado.etapas.map((e) => [e.id, []]));
-  for (const l of estado.leads.values()) (grupos[l.etapa] || grupos.novo).push(l);
+  const termo = estado.busca.trim().toLowerCase();
+  const digitos = termo.replace(/\D/g, '');
+  const passa = (l) =>
+    (!estado.soAtencao || precisaDeVoce(l)) &&
+    (!termo || String(l.nome || '').toLowerCase().includes(termo) || (digitos.length >= 3 && String(l.numero).includes(digitos)));
+  for (const l of estado.leads.values()) if (passa(l)) (grupos[l.etapa] || grupos.novo).push(l);
   $('#funil').innerHTML = estado.etapas
     .map((e) => {
       const lista = grupos[e.id].sort((a, b) => Date.parse(b.atualizadoEm) - Date.parse(a.atualizadoEm));
-      return `<section class="coluna">
+      return `<section class="coluna c-${esc(e.id)}">
         <div class="coluna-topo"><span>${esc(e.nome)}</span><span class="n">${lista.length}</span></div>
         <div class="cards">${lista.length ? lista.map(card).join('') : '<div class="vazio">—</div>'}</div>
       </section>`;
@@ -167,6 +216,15 @@ function renderFunil() {
     .join('');
   estado.flash.clear();
 }
+
+$('#busca').addEventListener('input', (ev) => {
+  estado.busca = ev.target.value;
+  render();
+});
+$('#soAtencao').addEventListener('change', (ev) => {
+  estado.soAtencao = ev.target.checked;
+  render();
+});
 
 $('#funil').addEventListener('click', (ev) => {
   const c = ev.target.closest('.card');
@@ -196,7 +254,14 @@ async function atualizarGaveta() {
   $('#gNumero').textContent = numeroBonito(l.numero);
   $('#gNumero').href = /^\d+$/.test(digitos) ? `https://wa.me/${digitos}` : '#';
 
-  const img = (rel) => `<a href="/${esc(rel)}" target="_blank"><img src="/${esc(rel)}" loading="lazy" alt=""></a>`;
+  const img = (rel, legenda = '') =>
+    `<a href="/${esc(rel)}" target="_blank" title="${esc(legenda)}"><img src="/${esc(rel)}" loading="lazy" alt="${esc(legenda)}">${legenda ? `<span>${esc(legenda)}</span>` : ''}</a>`;
+  const pessoas = l.pessoas?.length ? l.pessoas : ['a cliente'];
+  const deQuem = (rel) => (l.fotoDe?.[rel]?.length ? l.fotoDe[rel] : [1]).map((q) => pessoas[q - 1] || `pessoa ${q}`).join(' + ');
+  const exemplos = l.exemplos || [];
+  const pacoteSel = estado.pacotes
+    .map((p) => `<option value="${p.fotos}" ${p.fotos === (l.pacote || estado.pacotes[0]?.fotos) ? 'selected' : ''}>${p.fotos} fotos · ${brl(p.preco)}</option>`)
+    .join('');
   const opcoes = estado.etapas.map((e) => `<option value="${e.id}" ${e.id === l.etapa ? 'selected' : ''}>${esc(e.nome)}</option>`).join('');
   const podeAprovar = ['pagamento', 'comprovante', 'fotos'].includes(l.etapa) && l.fotos.length > 0;
   const podeRegerar = l.fotos.length > 0 && (l.etapa === 'entregue' || (l.etapa === 'gerando' && !!l.erro));
@@ -216,7 +281,7 @@ async function atualizarGaveta() {
               : m.tipo !== 'texto'
               ? `<i>${esc({ audio: '🎤 Áudio', video: '🎬 Vídeo', figurinha: 'Figurinha', imagem: '📷 Foto' }[m.tipo] || m.tipo)}</i>${m.texto ? ` ${esc(m.texto)}` : ''}`
               : esc(m.texto);
-      const quem = m.de === 'humano' ? '<div class="quem">Equipe</div>' : '';
+      const quem = m.de === 'humano' ? '<div class="quem">Equipe</div>' : m.exemplo ? '<div class="quem">Foto de exemplo (portfólio)</div>' : m.encaminhada ? '<div class="quem">Encaminhada</div>' : '';
       return `<div class="bolha ${m.de}">${quem}${conteudo}<div class="hora">${hora(m.em)}</div></div>`;
     })
     .join('');
@@ -226,7 +291,10 @@ async function atualizarGaveta() {
     ${l.progresso ? `<div class="alerta ok">Gerando ensaio: ${esc(l.progresso)} fotos</div>` : ''}
     <dl class="info">
       <dt>Etapa</dt><dd><select id="gEtapa">${opcoes}</select></dd>
-      <dt>Estilo</dt><dd>${l.tipo === 'aniversario' ? 'Aniversário' : l.tipo === 'corporativo' ? 'Corporativo' : '—'}</dd>
+      <dt>Estilo</dt><dd>${esc(nomeTipo(l.tipo))}${l.tema ? ` · ${esc(l.tema)}` : ''}${l.tipo === 'aniversario' && l.idade > 0 ? ` · ${l.idade} anos` : ''}</dd>
+      ${l.pessoas?.length ? `<dt>No ensaio</dt><dd>${l.pessoas.map(esc).join('<br>')}</dd>` : ''}
+      ${l.roupa ? `<dt>Roupa</dt><dd>${esc(l.roupa)}</dd>` : ''}
+      ${l.cores || l.cenario ? `<dt>Cenário</dt><dd>${esc([l.cenario, l.cores].filter(Boolean).join(' · '))}</dd>` : ''}
       <dt>Detalhes</dt><dd>${esc(l.detalhes || '—')}</dd>
       <dt>Origem</dt><dd>${ad}</dd>
       <dt>Compras</dt><dd>${l.vendas} · ${brl(l.valorTotal)}</dd>
@@ -237,9 +305,16 @@ async function atualizarGaveta() {
       ${podeRegerar ? '<button class="btn" data-acao="regerar">↻ Gerar de novo</button>' : ''}
       ${l.reembolso && !l.reembolso.feitoEm ? '<button class="btn perigo" data-acao="reembolso-feito">💸 Reembolso feito</button>' : ''}
       <button class="btn" data-acao="pausar">${l.pausado ? '▶ Retomar Juliana' : '⏸ Pausar Juliana'}</button>
+      <button class="btn perigo" data-acao="nao-e-lead" title="Tira do funil e a Juliana nunca mais responde esse número">🚫 Não é lead</button>
       <button class="btn perigo" data-acao="excluir">Excluir</button>
     </div>
-    ${l.fotos.length ? `<h3>Selfies (${l.fotos.length})</h3><div class="galeria">${l.fotos.map(img).join('')}</div>` : ''}
+    <div class="venda-manual">
+      <span>Vendeu por fora (pelo celular)?</span>
+      <select id="gPacote">${pacoteSel}</select>
+      <button class="btn" data-acao="venda">💰 Registrar venda</button>
+    </div>
+    ${l.fotos.length ? `<h3>Fotos de referência (${l.fotos.length})</h3><div class="galeria legendada">${l.fotos.map((rel) => img(rel, pessoas.length > 1 ? deQuem(rel) : '')).join('')}</div>` : ''}
+    ${exemplos.length ? `<h3>Exemplos que ela mandou (só inspiração)</h3><div class="galeria legendada">${exemplos.map((e) => img(e.arquivo, e.obs || 'exemplo')).join('')}</div>` : ''}
     ${l.comprovante ? `<h3>Comprovante</h3>${conferenciaHtml(l.conferencia)}<div class="galeria">${/\.pdf$/i.test(l.comprovante) ? `<a href="/${esc(l.comprovante)}" target="_blank" style="display:grid;place-items:center">📄 PDF</a>` : img(l.comprovante)}</div>` : ''}
     ${l.geradas.length ? `<h3>Ensaio entregue (${l.geradas.length})</h3><div class="galeria">${l.geradas.map(img).join('')}</div>` : ''}
     <h3>Conversa</h3>
@@ -260,10 +335,22 @@ async function acaoLead(acao, body) {
       return fecharGaveta();
     }
     if (acao === 'pausar') body = { pausado: !lead?.pausado };
+    if (acao === 'nao-e-lead') {
+      if (!confirm('Esse contato não é lead?\n\nEle sai do funil e entra na base protegida: a Juliana nunca mais responde esse número.')) return;
+      await api('POST', `/api/leads/${encodeURIComponent(id)}/nao-e-lead`);
+      toast('Pronto: a Juliana não vai mais responder esse número');
+      return fecharGaveta();
+    }
+    if (acao === 'venda') {
+      const fotos = Number($('#gPacote')?.value);
+      const p = estado.pacotes.find((x) => x.fotos === fotos);
+      if (!confirm(`Registrar a venda do pacote de ${fotos} fotos${p ? ` (${brl(p.preco)})` : ''}?\n\nEntra no faturamento e o card vai para Entregue. Nada é gerado e nenhuma mensagem é enviada.`)) return;
+      body = { pacote: fotos };
+    }
     if (acao === 'aprovar' && !confirm('Confirmar o pagamento e começar a gerar o ensaio?')) return;
     if (acao === 'reembolso-feito' && !confirm('Você já devolveu o dinheiro para a cliente? O valor sai do faturamento.')) return;
     await api('POST', `/api/leads/${encodeURIComponent(id)}/${acao}`, body || {});
-    toast({ aprovar: 'Pagamento aprovado. Gerando o ensaio…', regerar: 'Ensaio na fila de geração', etapa: 'Etapa alterada' }[acao] || 'Feito');
+    toast({ aprovar: 'Pagamento aprovado. Gerando o ensaio…', regerar: 'Ensaio na fila de geração', etapa: 'Etapa alterada', venda: 'Venda registrada' }[acao] || 'Feito');
     atualizarGaveta();
   } catch (e) {
     toast(e.message);
@@ -389,6 +476,78 @@ $('#btnConfig').addEventListener('click', async () => {
   $('#cfgMsg').textContent = '';
   $('#testeIa').textContent = '';
   $('#modalConfig').hidden = false;
+  carregarPortfolio();
+});
+
+// ------------------------------------------------------------ fotos de exemplo (portfólio)
+const opcoesTipo = (atual) =>
+  ['geral', ...estado.tipos].map((t) => `<option value="${t}" ${t === atual ? 'selected' : ''}>${esc(TIPO[t]?.emoji || '')} ${esc(nomeTipo(t))}</option>`).join('');
+
+async function carregarPortfolio() {
+  try {
+    const { fotos } = await api('GET', '/api/portfolio');
+    if (!$('#portTipo').options.length) $('#portTipo').innerHTML = opcoesTipo('geral');
+    $('#portfolio').innerHTML = fotos.length
+      ? fotos
+          .map((f) => {
+            const nome = f.arquivo.split('/').pop();
+            return `<div class="port-item"><a href="/${esc(f.arquivo)}" target="_blank"><img src="/${esc(f.arquivo)}" loading="lazy" alt=""></a>
+              <select data-port-tipo="${esc(nome)}">${opcoesTipo(f.tipo)}</select>
+              <button type="button" class="btn icone perigo" data-port-apagar="${esc(nome)}" title="Apagar">✕</button></div>`;
+          })
+          .join('')
+      : '<div class="vazio">Nenhuma foto de exemplo ainda. Sem exemplos, a Juliana descreve o ensaio com palavras.</div>';
+  } catch (e) {
+    $('#portMsg').textContent = e.message;
+  }
+}
+
+const lerArquivo = (f) =>
+  new Promise((ok, erro) => {
+    const r = new FileReader();
+    r.onload = () => ok(r.result);
+    r.onerror = () => erro(new Error('não consegui ler ' + f.name));
+    r.readAsDataURL(f);
+  });
+
+$('#portArquivo').addEventListener('change', async (ev) => {
+  const arquivos = [...ev.target.files];
+  ev.target.value = '';
+  let ok = 0;
+  for (const [i, f] of arquivos.entries()) {
+    $('#portMsg').textContent = `Enviando ${i + 1} de ${arquivos.length}…`;
+    try {
+      await api('POST', '/api/portfolio', { imagem: await lerArquivo(f), tipo: $('#portTipo').value });
+      ok++;
+    } catch (e) {
+      toast(`${f.name}: ${e.message}`);
+    }
+  }
+  $('#portMsg').textContent = ok ? `${ok} foto(s) adicionada(s)` : '';
+  carregarPortfolio();
+});
+
+$('#portfolio').addEventListener('change', async (ev) => {
+  const sel = ev.target.closest('[data-port-tipo]');
+  if (!sel) return;
+  try {
+    await api('PUT', `/api/portfolio/${encodeURIComponent(sel.dataset.portTipo)}`, { tipo: sel.value });
+    $('#portMsg').textContent = 'Estilo da foto alterado';
+  } catch (e) {
+    toast(e.message);
+  }
+});
+
+$('#portfolio').addEventListener('click', async (ev) => {
+  const b = ev.target.closest('[data-port-apagar]');
+  if (!b) return;
+  if (!confirm('Apagar essa foto de exemplo?')) return;
+  try {
+    await api('DELETE', `/api/portfolio/${encodeURIComponent(b.dataset.portApagar)}`);
+    carregarPortfolio();
+  } catch (e) {
+    toast(e.message);
+  }
 });
 
 formCfg.addEventListener('submit', async (ev) => {
@@ -482,4 +641,7 @@ atualizarWhats();
 conectarStream();
 setInterval(atualizarWhats, 20000);
 setInterval(agendarEstado, 30000);
+setInterval(() => {
+  if (!document.hidden) carregar().catch(() => {});
+}, 60000);
 setInterval(render, 60000); // atualiza os "há X min"

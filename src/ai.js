@@ -71,18 +71,19 @@ async function openaiChat(sistema, usuario, imagens) {
 export async function classificarImagem(arquivo) {
   const r = await conversarJSON(
     'Você analisa imagens recebidas no WhatsApp de uma loja e lê comprovantes bancários com atenção. Responda somente com JSON.',
-    'A imagem anexada é um comprovante de pagamento (Pix, transferência, recibo bancário), uma selfie/foto de pessoa, ou outra coisa? ' +
+    'A imagem anexada é um comprovante de pagamento (Pix, transferência, recibo bancário), uma selfie/foto comum de celular da cliente, ' +
+      'uma foto de EXEMPLO (ensaio pronto, foto profissional ou feita por IA, foto de outra pessoa, de roupa, de bolo ou de cenário, print de rede social) ou outra coisa? ' +
       'Se for comprovante, leia exatamente o que está escrito: valor pago em reais (número, ex: 29.9), nome de quem RECEBEU (destinatário/favorecido), ' +
       'chave Pix do destinatário (se aparecer), data e hora do pagamento, ID da transação (ID/E2E/autenticação, se aparecer) e nome de quem pagou. ' +
       'Não invente: o que não aparecer na imagem fica null. ' +
-      'Formato: {"tipo":"comprovante"|"selfie"|"outro","valor":number|null,"recebedor":string|null,"chave":string|null,' +
-      '"data":"AAAA-MM-DDTHH:MM:SS" ou "AAAA-MM-DD" ou null,"id":string|null,"pagador":string|null}',
+      'Formato: {"tipo":"comprovante"|"selfie"|"exemplo"|"outro","valor":number|null,"recebedor":string|null,"chave":string|null,' +
+      '"data":"AAAA-MM-DDTHH:MM:SS" ou "AAAA-MM-DD" ou null,"id":string|null,"pagador":string|null,"obs":"no exemplo: o estilo, a roupa e o cenário que ele mostra; senão null"}',
     [arquivo]
   );
-  const tipo = ['comprovante', 'selfie', 'outro'].includes(r.tipo) ? r.tipo : 'comprovante';
+  const tipo = ['comprovante', 'selfie', 'exemplo', 'outro'].includes(r.tipo) ? r.tipo : 'comprovante';
   const valor = typeof r.valor === 'number' ? r.valor : parseFloat(String(r.valor ?? '').replace(/\.(?=\d{3}\b)/g, '').replace(',', '.')) || null;
   const txt = (v) => (v == null || String(v).trim() === '' || String(v) === 'null' ? null : String(v).trim().slice(0, 120));
-  return { tipo, valor, recebedor: txt(r.recebedor), chave: txt(r.chave), data: txt(r.data), id: txt(r.id), pagador: txt(r.pagador) };
+  return { tipo, valor, recebedor: txt(r.recebedor), chave: txt(r.chave), data: txt(r.data), id: txt(r.id), pagador: txt(r.pagador), obs: txt(r.obs) };
 }
 
 // Comprovante em PDF: quase todo banco gera PDF com texto dentro. Extrai o texto (2 primeiras páginas)
@@ -127,22 +128,31 @@ export async function lerComprovantePdf(arquivo) {
 }
 
 // ---------------------------------------------------------------- imagens
-// referencias = selfies da cliente (rosto). cenario = 1ª foto do ensaio (estúdio, luz, roupa e cabelo a manter)
-export function gerarImagem(referencias, prompt, { cenario = null } = {}) {
-  return provedorImagem() === 'api' ? openaiImagem(referencias, prompt, cenario) : codexImagem(referencias, prompt, cenario);
+// referencias = fotos de quem aparece no ensaio (rosto). legendas = de quem é cada referência (ensaio com mais gente/pet).
+// cenario = 1ª foto do ensaio (estúdio, luz, roupa e cabelo a manter)
+export function gerarImagem(referencias, prompt, { cenario = null, legendas = null } = {}) {
+  return provedorImagem() === 'api'
+    ? openaiImagem(referencias, prompt, cenario, legendas)
+    : codexImagem(referencias, prompt, cenario, legendas);
 }
 
 const TEXTO_CENARIO =
-  'é a FOTO 1 deste mesmo ensaio: copie exatamente o mesmo estúdio, fundo, decoração, iluminação, roupa e cabelo dela. ' +
-  'Mude só a pose, o enquadramento e os objetos descritos acima. O rosto continua vindo das selfies.';
+  'é a FOTO 1 deste mesmo ensaio: copie exatamente o mesmo cenário, fundo, decoração, iluminação, roupas e cabelos. ' +
+  'Mude só a pose, o enquadramento, quem aparece e os objetos descritos acima. Os rostos continuam vindo das fotos de referência (nunca da foto 1).';
 
-async function openaiImagem(referencias, prompt, cenario) {
+// "selfie1.jpg = foto de referência de Ana (a cliente); selfie2.jpg = ..."
+const textoRefs = (nomes, legendas) =>
+  legendas?.length === nomes.length
+    ? `são as fotos de referência de quem aparece no ensaio (use cada uma SÓ para o rosto e a aparência da pessoa/pet indicado): ${nomes.map((n, i) => `${n} = ${legendas[i]}`).join('; ')}`
+    : 'são selfies da cliente: use-as como referência do rosto e da aparência dela';
+
+async function openaiImagem(referencias, prompt, cenario, legendas) {
   if (!env.openaiKey) throw new Error('OPENAI_API_KEY não configurada (IMAGE_PROVIDER=api)');
   const form = new FormData();
   form.append('model', env.openaiImageModel);
   form.append(
     'prompt',
-    `${prompt}\n\nImagens anexadas: as ${referencias.length} primeiras são selfies da cliente (referência do rosto e da aparência dela)` +
+    `${prompt}\n\nImagens anexadas: as ${referencias.length} primeiras ${textoRefs(referencias.map((_, i) => `imagem ${i + 1}`), legendas)}` +
       (cenario ? `; a última ${TEXTO_CENARIO}` : '.')
   );
   form.append('size', '1024x1536');
@@ -276,7 +286,7 @@ async function codexTextoAgora(prompt, imagens) {
 // Fotos pelo Codex: até IMAGENS_PARALELO ao mesmo tempo. Só fotos do MESMO ensaio rodam juntas
 // (a fila de ensaios é um por vez), então nunca há risco de misturar fotos de clientes diferentes.
 const vagaImagem = semaforo(() => env.imagensParalelo);
-const codexImagem = (referencias, prompt, cenario) => vagaImagem(() => codexImagemAgora(referencias, prompt, cenario));
+const codexImagem = (referencias, prompt, cenario, legendas) => vagaImagem(() => codexImagemAgora(referencias, prompt, cenario, legendas));
 
 // impressões digitais das fotos já entregues a algum pedido: a mesma imagem nunca sai duas vezes
 const imagensUsadas = new Set();
@@ -289,7 +299,7 @@ function reservarImagem(buf) {
   return true;
 }
 
-async function codexImagemAgora(referencias, prompt, cenario) {
+async function codexImagemAgora(referencias, prompt, cenario, legendas) {
   const dir = pastaTemp('img');
   const inicio = Date.now() - 5000;
   try {
@@ -299,7 +309,7 @@ async function codexImagemAgora(referencias, prompt, cenario) {
       `${prompt}\n\n` +
       'INSTRUÇÕES TÉCNICAS (siga à risca):\n' +
       '- Use a sua ferramenta nativa de geração de imagens (image_gen) para criar exatamente UMA imagem, direto, sem ler arquivos e sem rodar comandos.\n' +
-      `- As imagens ${selfies.join(', ')} são selfies da cliente: use-as como referência do rosto e da aparência dela.\n` +
+      `- As imagens ${selfies.join(', ')} ${textoRefs(selfies, legendas)}.\n` +
       (cenario ? `- A imagem ${anexos.at(-1)} ${TEXTO_CENARIO}\n` : '') +
       '- Não escreva código e não faça perguntas. Depois de gerar, responda só "pronto".';
     const { out, err } = await rodarCodex(

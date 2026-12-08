@@ -2,12 +2,13 @@ import express from 'express';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { env } from './env.js';
-import { db, iniciarBanco, fecharBanco, webhookSecret, DATA_DIR } from './db.js';
-import { getSettings, setSettings } from './settings.js';
+import { db, iniciarBanco, fecharBanco, webhookSecret, DATA_DIR, EXEMPLOS_DIR } from './db.js';
+import { getSettings, setSettings, pacotes } from './settings.js';
 import * as evo from './evo.js';
 import * as ai from './ai.js';
 import * as audio from './audio.js';
 import * as juliana from './juliana.js';
+import * as portfolio from './portfolio.js';
 import { addCliente } from './bus.js';
 import { iniciarEventos, reiniciarEventos, statusEventos } from './eventos.js';
 
@@ -45,6 +46,7 @@ app.use((req, res, next) => {
 
 app.use(express.static(path.join(import.meta.dirname, '..', 'public')));
 app.use('/media', express.static(path.join(DATA_DIR, 'media'), { maxAge: '7d' }));
+app.use('/exemplos', express.static(EXEMPLOS_DIR, { maxAge: '7d' }));
 
 const h = (fn) => (req, res) =>
   Promise.resolve(fn(req, res)).catch((e) => {
@@ -77,6 +79,8 @@ app.get('/api/estado', (req, res) => {
     avisos.push('OPENAI_API_KEY não configurada, mas o provedor de IA está como "api".');
   res.json({
     etapas: juliana.ETAPAS,
+    tipos: juliana.TIPOS,
+    pacotes: pacotes(cfg),
     config: cfg,
     avisos,
     ia: {
@@ -130,6 +134,17 @@ app.post('/api/leads/:id/aprovar', h(async (req, res) => {
   res.json({ ok: true });
 }));
 
+// venda fechada por fora (pelo celular): entra no faturamento, sem gerar nada
+app.post('/api/leads/:id/venda', h((req, res) => {
+  const p = juliana.registrarVendaManual(acharLead(req), req.body?.pacote);
+  res.json({ ok: true, pacote: p });
+}));
+
+// não é lead: sai do funil e a Juliana nunca mais responde esse número
+app.post('/api/leads/:id/nao-e-lead', h((req, res) => {
+  res.json({ ok: true, protegidos: juliana.naoELead(acharLead(req)) });
+}));
+
 app.post('/api/leads/:id/reembolso-feito', h((req, res) => {
   juliana.marcarReembolsoFeito(acharLead(req));
   res.json({ ok: true });
@@ -166,6 +181,15 @@ app.delete('/api/leads/:id', h((req, res) => {
 }));
 
 app.get('/api/config', (req, res) => res.json(getSettings()));
+
+// fotos de exemplo (portfólio) que a Juliana mostra para as clientes
+app.get('/api/portfolio', (req, res) => res.json({ fotos: portfolio.listar(), tipos: juliana.TIPOS }));
+app.post('/api/portfolio', h((req, res) => res.json(portfolio.adicionar(req.body?.imagem, req.body?.tipo))));
+app.put('/api/portfolio/:nome', h((req, res) => res.json(portfolio.mudarTipo(req.params.nome, req.body?.tipo))));
+app.delete('/api/portfolio/:nome', h((req, res) => {
+  portfolio.remover(req.params.nome);
+  res.json({ ok: true });
+}));
 app.put('/api/config', h((req, res) => res.json(setSettings(req.body))));
 
 app.post('/api/teste-ia', h(async (req, res) => res.json(await ai.testar())));

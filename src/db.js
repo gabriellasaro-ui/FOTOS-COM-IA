@@ -9,18 +9,22 @@ import { env } from './env.js';
 
 export const DATA_DIR = path.resolve(env.dataDir || path.join(import.meta.dirname, '..', 'data'));
 export const MEDIA_DIR = path.join(DATA_DIR, 'media');
+export const EXEMPLOS_DIR = path.join(DATA_DIR, 'exemplos');
 const ARQUIVO = path.join(DATA_DIR, 'db.json');
 const SCHEMA = env.pgSchema;
 if (!/^[a-z_][a-z0-9_]*$/.test(SCHEMA)) throw new Error(`PG_SCHEMA inválido: ${SCHEMA}`);
 
 fs.mkdirSync(MEDIA_DIR, { recursive: true });
+fs.mkdirSync(EXEMPLOS_DIR, { recursive: true });
 
 export const usandoPostgres = !!env.databaseUrl;
 // base = contatos/conversas que já existiam no WhatsApp: a Juliana NUNCA fala com eles
 // comprovantes = IDs/imagens de comprovantes já usados em vendas (para barrar comprovante repetido)
-const CHAVES_KV = ['instancia', 'config', 'segredo', 'base', 'comprovantes'];
+// proprios = números/LIDs do próprio WhatsApp conectado (nunca entram num lead)
+// portfolio = fotos de exemplo que a Juliana mostra para as clientes
+const CHAVES_KV = ['instancia', 'config', 'segredo', 'base', 'comprovantes', 'proprios', 'portfolio'];
 
-let estado = { instancia: null, config: {}, leads: {}, segredo: null, base: {}, comprovantes: {} };
+let estado = { instancia: null, config: {}, leads: {}, segredo: null, base: {}, comprovantes: {}, proprios: {}, portfolio: [] };
 let pool = null;
 const leadsSujos = new Set();
 const leadsRemovidos = new Set();
